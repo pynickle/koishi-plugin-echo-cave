@@ -23,7 +23,6 @@
 - 🎯 **按人随机抽取**：支持通过 `@用户` 或用户 ID 定向随机抽取该用户相关的回声洞，且不影响全局抽取权重
 - 🖼️ **图片回声洞抽取**：支持通过 `cave.pic` 单独随机抽取包含图片的普通消息，并使用独立的图片抽取计数参与加权随机
 - 🧭 **转发绑定体验优化**：转发消息关联用户的详细输入指南仅在用户首次成功完成选择前显示，选择完成或超时后会尝试撤回提示消息
-- 🤖 **特殊转发用户处理**：可配置在检测到转发记录中包含特殊用户 `1094950020` 时直接拒绝存储，或要求二次确认后再存储
 - 🛠️ **回声洞 ID 重排**：提供管理员维护命令，可在写入备份后安全重排现有回声洞 public ID，而不抬高数据库内部自增主键
 - ♻️ **回声洞备份恢复**：提供管理员维护命令，可从 ID 重排生成的 JSON 备份自动恢复数据库
 - ⏰ **自动重排维护**：可选开启每日定时自动重排，并在执行时输出日志
@@ -82,8 +81,7 @@ npm install koishi-plugin-echo-cave
 | `rankingTopCount`            | number  | `10`    | 排行榜显示的用户数量                    |
 | `forwardSelectTimeout`       | number  | `20`    | 转发消息用户选择超时时间（秒）              |
 | `enableForwardUserSelection` | boolean | `true`  | 启用转发消息用户选择功能                  |
-| `autoBindSingleForwardUser`  | boolean | `false` | 转发消息仅识别到一个用户时，是否默认自动绑定该用户 |
-| `forwardSpecialUserHandlingMode` | `'ignore' \| 'reject' \| 'confirm'` | `'ignore'` | 检测到转发消息中包含用户 `1094950020` 时的处理方式：忽略、提醒后拒绝存储、或提醒并要求确认后再存储 |
+| `autoBindSingleForwardUser`  | boolean | `true`  | 转发消息仅识别到一个用户时，默认跳过选择并自动绑定该用户 |
 | `alpha`                      | number  | `0.2`   | 加权随机抽取的调整因子，控制抽取次数对概率的影响程度，值越大影响越明显 |
 | `s3UploadFailureFallbackMode` | `'local' \| 'original-link'` | `'local'` | 仅在 `mediaStorage='s3'` 时生效：S3 上传失败后回退到本地存储，或保留原始链接 |
 | `enableAutoReindex`          | boolean | `false` | 是否启用每日自动重整回声洞 public ID |
@@ -103,7 +101,7 @@ npm install koishi-plugin-echo-cave
 - 普通消息模板 `msg.x.prefix` / `msg.x.suffix` 支持占位符 `{nl}`、`{textStartNl}`、`{textEndNl}`；后两者仅在正文分别以文字开头/结尾时替换为空行
 - 转发消息可选择相关用户进行绑定，超时后自动跳过
 - 转发消息关联用户的详细示例只会在用户首次成功完成一次选择前显示；如果只是超时，则下次仍会显示
-- 可通过配置项禁用转发消息用户选择、开启单用户自动绑定，或配置检测到特殊用户 `1094950020` 时的处理模式
+- 可通过配置项禁用转发消息用户选择，或关闭单用户自动绑定
 - 当前运行时使用 v3 数据表：数据库内部自增主键与对外展示的回声洞 ID 已分离，因此重整不会再把后续插入的主键抬到很大
 - 插件启动后会自动执行 v2 → v3 的 1:1 数据迁移，保留现有回声洞 ID，不会在迁移阶段重排编号
 - `cave.admin.reindex` 会先在 `logs/` 下写入备份文件，再执行 public ID 重排；建议仅在单实例维护时段执行

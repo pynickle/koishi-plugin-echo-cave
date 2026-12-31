@@ -10,18 +10,13 @@ import { parseUserIds } from '../../utils/msg/element-helper';
 import {
   listenForUserMessage,
   normalizeMessageIds,
-  scheduleSilentDelete,
   silentlyDeleteMessages,
 } from '../../utils/msg/message-listener';
 import { getCaveMaintenanceMessage } from './admin';
 import { reconstructForwardMsg } from '../parser/forward-parser';
 import { processMessageContent } from '../parser/msg-parser';
 import { CQCode } from '@pynickle/koishi-plugin-adapter-onebot';
-import { Message } from '@pynickle/koishi-plugin-adapter-onebot/lib/types';
 import { Context, Session } from 'koishi';
-
-const SPECIAL_FORWARD_USER_ID = 1094950020;
-const SPECIAL_FORWARD_RECALL_DELAY = 60 * 1000;
 
 interface ProgressState {
   progressMessageIds?: string[];
@@ -75,11 +70,10 @@ export async function addCave(ctx: Context, session: Session, cfg: Config, userI
   let forwardUsers: { userId: string; nickname: string }[] = [];
   let hasMedia = false;
   let needsDeferredMediaProcessing = false;
-  let rawForwardMessage: Message[] | null = null;
 
   if (quote.elements[0].type === 'forward') {
     type = 'forward';
-    rawForwardMessage = await session.onebot.getForwardMsg(messageId);
+    const rawForwardMessage = await session.onebot.getForwardMsg(messageId);
 
     const message = await reconstructForwardMsg(ctx, session, rawForwardMessage, cfg, false);
 
@@ -104,16 +98,6 @@ export async function addCave(ctx: Context, session: Session, cfg: Config, userI
       userId,
       nickname,
     }));
-
-    if (
-      rawForwardMessage &&
-      containsSpecialForwardUser(rawForwardMessage, SPECIAL_FORWARD_USER_ID)
-    ) {
-      const shouldContinue = await handleSpecialForwardUser(ctx, session, cfg, message);
-      if (!shouldContinue) {
-        return;
-      }
-    }
   } else {
     type = 'msg';
 
@@ -149,12 +133,12 @@ export async function addCave(ctx: Context, session: Session, cfg: Config, userI
     );
   }
 
-  // If it's a forward message with users and user selection is enabled, ask the user to select related users
+  // For forward messages with users and no explicit userIds, auto-bind a single user first
   if (
     type === 'forward' &&
     forwardUsers.length > 0 &&
     parsedUserIds.length === 0 &&
-    cfg.autoBindSingleForwardUser &&
+    cfg.autoBindSingleForwardUser !== false &&
     forwardUsers.length === 1
   ) {
     selectedUsersWithNames = [...forwardUsers];
@@ -260,23 +244,6 @@ async function formatRelatedUsers(
   return originName;
 }
 
-function containsSpecialForwardUser(messages: Message[], targetUserId: number): boolean {
-  return messages.some((msg) => {
-    if (msg.sender.user_id === targetUserId) {
-      return true;
-    }
-
-    if (typeof msg.message === 'string') {
-      return false;
-    }
-
-    return msg.message.some(
-      (element) =>
-        element.type === 'forward' && containsSpecialForwardUser(element.data.content, targetUserId)
-    );
-  });
-}
-
 async function getForwardSelectionGuideCompleted(ctx: Context, userId: string) {
   const states = await ctx.database.get('echo_cave_user_state', { userId });
   return states[0]?.hasCompletedForwardSelection ?? false;
@@ -358,81 +325,5 @@ async function selectRelatedUsers(
     ).then((promptMessageIds) => sentMessageIds.push(...promptMessageIds));
   }).finally(async () => {
     await silentlyDeleteMessages(session, sentMessageIds);
-  });
-}
-
-async function handleSpecialForwardUser(
-  ctx: Context,
-  session: Session,
-  cfg: Config,
-  previewMessage: CQCode[]
-) {
-  const mode = cfg.forwardSpecialUserHandlingMode ?? 'ignore';
-  if (mode === 'ignore') {
-    return true;
-  }
-
-  if (mode === 'reject') {
-    const warningIds = normalizeMessageIds(
-      await session.send(session.text('.specialForwardUserBlocked'))
-    );
-    scheduleSilentDelete(ctx, session, SPECIAL_FORWARD_RECALL_DELAY, warningIds);
-    return false;
-  }
-
-  return await confirmSpecialForwardStorage(ctx, session, previewMessage);
-}
-
-async function confirmSpecialForwardStorage(
-  ctx: Context,
-  session: Session,
-  previewMessage: CQCode[]
-) {
-  const sentMessageIds: string[] = [];
-  sentMessageIds.push(
-    ...normalizeMessageIds(await session.send(session.text('.specialForwardUserConfirmNotice')))
-  );
-  if (session.onebot) {
-    sentMessageIds.push(
-      (await session.onebot.sendGroupForwardMsg(session.channelId, previewMessage)).toString()
-    );
-  }
-  scheduleSilentDelete(ctx, session, SPECIAL_FORWARD_RECALL_DELAY, sentMessageIds);
-
-  return await new Promise<boolean>((resolve) => {
-    listenForUserMessage(
-      ctx,
-      session,
-      session.text('.specialForwardUserConfirmPrompt'),
-      SPECIAL_FORWARD_RECALL_DELAY,
-      async (message) => {
-        const normalized = message.trim().toLowerCase();
-
-        if (normalized === '存储' || normalized === 'store') {
-          resolve(true);
-          return false;
-        }
-
-        if (
-          normalized === '取消' ||
-          normalized === '不存' ||
-          normalized === 'cancel' ||
-          normalized === 'skip'
-        ) {
-          resolve(false);
-          return false;
-        }
-
-        sentMessageIds.push(
-          ...normalizeMessageIds(
-            await session.send(session.text('.specialForwardUserConfirmRetry'))
-          )
-        );
-        return true;
-      },
-      async () => {
-        resolve(false);
-      }
-    ).then((promptMessageIds) => sentMessageIds.push(...promptMessageIds));
   });
 }

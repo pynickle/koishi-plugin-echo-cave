@@ -3,7 +3,6 @@ import { Schema } from 'koishi';
 
 export type SendFailureHandlingMode = 'auto-delete' | 'daily-report' | 'ignore';
 export type OversizedMediaCleanupMode = 'delete-cave' | 'keep-cave';
-export type ForwardSpecialUserHandlingMode = 'ignore' | 'reject' | 'confirm';
 export type S3UploadFailureFallbackMode = 'local' | 'original-link';
 
 export interface Config {
@@ -25,7 +24,6 @@ export interface Config {
   forwardSelectTimeout?: number;
   enableForwardUserSelection?: boolean;
   autoBindSingleForwardUser?: boolean;
-  forwardSpecialUserHandlingMode?: ForwardSpecialUserHandlingMode;
   enablePokeTrigger?: boolean;
   alpha?: number;
   mediaStorage?: 'local' | 's3';
@@ -63,8 +61,7 @@ export const Config: Schema<Config> = Schema.intersect([
     sendAllAsForwardMsg: Schema.boolean().default(false),
     enableForwardUserSelection: Schema.boolean().default(true),
     forwardSelectTimeout: Schema.number().default(20),
-    autoBindSingleForwardUser: Schema.boolean().default(false),
-    forwardSpecialUserHandlingMode: Schema.union(['ignore', 'reject', 'confirm']).default('ignore'),
+    autoBindSingleForwardUser: Schema.boolean().default(true),
     enablePokeTrigger: Schema.boolean().default(true),
   }).description('消息行为'),
   Schema.object({
